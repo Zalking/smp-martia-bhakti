@@ -3,40 +3,41 @@
 namespace App\Models;
 
 use App\Traits\UUID;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, Notifiable, UUID;
+    use HasApiTokens, HasFactory, Notifiable, UUID, SoftDeletes;
 
     protected $fillable = [
         'name',
+        'username',
         'email',
         'password',
-        'role', // 'admin' | 'teacher' | 'student'
+        'role',
         'is_active',
+        'avatar',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
-
-    protected $casts = [
-        'email_verified_at' => 'datetime',
-        'password'          => 'hashed',
-        'is_active'         => 'boolean',
+    protected $hidden = [
+        'password',
+        'remember_token',
     ];
 
-    public function hasRole(string $role): bool
+    protected function casts(): array
     {
-        return $this->role === $role;
+        return [
+            'email_verified_at' => 'datetime',
+            'is_active'         => 'boolean',
+            'last_login_at'     => 'datetime',
+        ];
     }
-
-    public function isAdmin(): bool    { return $this->role === 'admin'; }
-    public function isTeacher(): bool  { return $this->role === 'teacher'; }
-    public function isStudent(): bool  { return $this->role === 'student'; }
 
     public function student(): HasOne
     {
@@ -48,8 +49,32 @@ class User extends Authenticatable
         return $this->hasOne(Teacher::class);
     }
 
-    public function attendances(): HasMany
+    public function isAdmin(): bool
     {
-        return $this->hasMany(Attendance::class);
+        return $this->role === 'admin';
+    }
+
+    public function isTeacher(): bool
+    {
+        return $this->role === 'teacher';
+    }
+
+    public function isStudent(): bool
+    {
+        return $this->role === 'student';
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->avatar
+            ? asset('storage/' . $this->avatar)
+            : null;
+    }
+
+    public function setPasswordAttribute(string $value): void
+    {
+        $this->attributes['password'] = Hash::needsRehash($value)
+            ? Hash::make($value)
+            : $value;
     }
 }

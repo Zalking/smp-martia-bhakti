@@ -2,64 +2,68 @@
 
 namespace Database\Seeders;
 
-use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        User::create([
-            'name'      => 'Admin SMP Martia Bhakti',
-            'email'     => 'admin@smp-martia.sch.id',
-            'password'  => Hash::make('admin123'),
+
+        User::updateOrCreate([
+            'email' => 'admin@smp-martiabhakti.sch.id',
+        ], [
+            'name'      => 'Administrator',
+            'username'  => 'admin',
+            'password'  => 'password',
             'role'      => 'admin',
             'is_active' => true,
         ]);
 
-        $teacherUser = User::create([
-            'name'      => 'Budi Santoso, S.Pd',
-            'email'     => 'budi.santoso@smp-martia.sch.id',
-            'password'  => Hash::make('teacher123'),
-            'role'      => 'teacher',
-            'is_active' => true,
-        ]);
+        $teachers = [
+            ['name' => 'Sri Wahyuni, S.Pd.', 'nip' => '198001010001', 'gender' => 'P', 'phone' => '08121111001'],
+            ['name' => 'Anjani Putri Lestari, S.Pd.', 'nip' => '198001010002', 'gender' => 'P', 'phone' => '08121111002'],
+            ['name' => 'Dewi Kartika Sari, S.Pd.I.', 'nip' => '198001010003', 'gender' => 'P', 'phone' => '08121111003'],
+            ['name' => 'Rizki Maulana Pratama, S.Pd.', 'nip' => '198001010004', 'gender' => 'L', 'phone' => '08121111004'],
+            ['name' => 'Sanjaya Adi Nugraha, S.Pd.', 'nip' => '198001010005', 'gender' => 'L', 'phone' => '08121111005'],
+            ['name' => 'Astuti Wulandari, S.Hum.', 'nip' => '198001010006', 'gender' => 'P', 'phone' => '08121111006'],
+            ['name' => 'Ranti Maharani, S.Sn.', 'nip' => '198001010007', 'gender' => 'P', 'phone' => '08121111007'],
+            ['name' => 'Rani Permatasari, S.Pd.', 'nip' => '198001010008', 'gender' => 'P', 'phone' => '08121111008'],
+            ['name' => 'Haryanto Saputra, S.Kom.', 'nip' => '198001010009', 'gender' => 'L', 'phone' => '08121111009'],
+            ['name' => 'Windi Aprilia, S.Sos.', 'nip' => '198001010010', 'gender' => 'P', 'phone' => '08121111010'],
+            ['name' => 'Rona Melati, S.Pd.', 'nip' => '198001010011', 'gender' => 'P', 'phone' => '08121111011'],
+            ['name' => 'Cecep Suherman, S.Pd.', 'nip' => '198001010012', 'gender' => 'L', 'phone' => '08121111012'],
+            ['name' => 'Norta Amelia Putri, S.Si.', 'nip' => '198001010013', 'gender' => 'P', 'phone' => '08121111013'],
+        ];
 
-        Teacher::create([
-            'user_id'        => $teacherUser->id,
-            'nip'            => '198501012010011001',
-            'gender'         => 'male',
-            'specialization' => 'Matematika',
-            'phone'          => '081234567890',
-        ]);
+        foreach ($teachers as $data) {
+            $username = str($data['name'])
+                ->lower()
+                ->replaceMatches('/[^a-z0-9]+/', '_')
+                ->trim('_')
+                ->toString();
 
-        $studentUser = User::create([
-            'name'      => 'Andi Pratama',
-            'email'     => 'andi.pratama@siswa.smp-martia.sch.id',
-            'password'  => Hash::make('siswa123'),
-            'role'      => 'student',
-            'is_active' => true,
-        ]);
+            $email = "{$username}@smp-martiabhakti.sch.id";
 
-        Student::create([
-            'user_id'      => $studentUser->id,
-            'classroom_id' => null, // nanti diisi oleh ClassroomSeeder
-            'nis'          => '2024001',
-            'nisn'         => '0012345678',
-            'gender'       => 'male',
-            'birth_date'   => '2010-05-15',
-            'parent_name'  => 'Bapak Pratama',
-            'parent_phone' => '081298765432',
-            'qr_code'      => $this->generateStudentQR('2024001'),
-        ]);
-    }
+            $user = User::updateOrCreate([
+                'email' => $email,
+            ], [
+                'name'      => $data['name'],
+                'username'  => $username,
+                'password'  => 'password',
+                'role'      => 'teacher',
+                'is_active' => true,
+            ]);
 
-    private function generateStudentQR(string $nis): string
-    {
-        return 'SISWA-' . $nis . '-' . strtoupper(Str::random(6));
+            Teacher::updateOrCreate([
+                'user_id' => $user->id,
+            ], [
+                'nip'     => $data['nip'],
+                'gender'  => $data['gender'],
+                'phone'   => $data['phone'],
+                'address' => 'Bekasi, Jawa Barat',
+            ]);
+        }
     }
 }

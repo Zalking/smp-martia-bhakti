@@ -3,32 +3,52 @@
 namespace App\Models;
 
 use App\Traits\UUID;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Classroom extends Model
 {
-    use UUID;
+    use HasFactory, UUID;
 
     protected $fillable = [
-        'name',       // e.g. "7A", "8B"
-        'grade',      // 7 | 8 | 9
+        'name',
         'academic_year',
-        'is_active',
+        'homeroom_teacher_id',
+        'portal_mode',
+        'portal_closed_note',
+        'portal_closed_at',
+        'portal_closed_by',
     ];
 
-    protected $casts = [
-        'is_active' => 'boolean',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'portal_closed_at' => 'datetime',
+        ];
+    }
+
+    // ── Relationships ─────────────────────────────────────────────────────────
+
+    public function homeroomTeacher(): BelongsTo
+    {
+        return $this->belongsTo(Teacher::class, 'homeroom_teacher_id');
+    }
 
     public function students(): HasMany
     {
         return $this->hasMany(Student::class);
     }
 
-    public function classroomSubjects(): HasMany
+    public function attendances(): HasMany
     {
-        return $this->hasMany(ClassroomSubject::class);
+        return $this->hasMany(Attendance::class);
+    }
+
+    public function signatures(): HasMany
+    {
+        return $this->hasMany(TeacherSignature::class);
     }
 
     public function schedules(): HasMany

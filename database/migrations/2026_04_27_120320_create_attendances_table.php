@@ -10,24 +10,35 @@ return new class extends Migration
     {
         Schema::create('attendances', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->uuid('user_id');
-            $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
-            $table->uuid('schedule_id');
-            $table->foreign('schedule_id')->references('id')->on('schedules')->cascadeOnDelete();
-            $table->uuid('attendance_session_id');
-            $table->foreign('attendance_session_id')->references('id')->on('attendance_sessions')->cascadeOnDelete();
-            $table->enum('status', ['present', 'late', 'absent'])->default('present');
-            $table->timestamp('attended_at');
-            $table->ipAddress('scanned_from')->nullable();
+            $table->uuid('student_id');
+            $table->uuid('classroom_id');
+            $table->date('attendance_date');
+            $table->time('scan_time')->nullable();
+            $table->enum('status', [
+                'hadir',
+                'terlambat',
+                'izin',
+                'sakit',
+                'alpha',
+                'berhalangan',
+            ])->default('hadir');
+            $table->text('description')->nullable();
             $table->timestamps();
 
-            // Prevent duplicate attendance per session
-            $table->unique(['user_id', 'attendance_session_id']);
+            $table->foreign('student_id')
+                  ->references('id')
+                  ->on('students')
+                  ->cascadeOnDelete();
 
-            $table->index('attended_at');
-            $table->index('schedule_id');
-            $table->index('attendance_session_id');
-            $table->index(['user_id', 'schedule_id']);
+            $table->foreign('classroom_id')
+                  ->references('id')
+                  ->on('classrooms')
+                  ->cascadeOnDelete();
+
+            $table->unique(['student_id', 'attendance_date']);
+
+            $table->index(['attendance_date', 'status']);
+            $table->index(['classroom_id', 'attendance_date']);
         });
     }
 

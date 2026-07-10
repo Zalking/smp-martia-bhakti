@@ -3,42 +3,64 @@
 namespace App\Models;
 
 use App\Traits\UUID;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Attendance extends Model
 {
-    use UUID;
+    use HasFactory, UUID;
 
     protected $fillable = [
-        'user_id',
-        'schedule_id',
-        'attendance_session_id',
+        'student_id',
+        'classroom_id',
+        'attendance_date',
+        'scan_time',
         'status',
-        'attended_at',
-        'scanned_from',
+        'description',
     ];
 
-    protected $casts = [
-        'attended_at' => 'datetime',
-    ];
-
-    public const STATUS_PRESENT = 'present';
-    public const STATUS_LATE    = 'late';
-    public const STATUS_ABSENT  = 'absent';
-
-    public function user(): BelongsTo
+    protected function casts(): array
     {
-        return $this->belongsTo(User::class);
+        return [
+            'attendance_date' => 'date',
+            'scan_time'       => 'string',
+        ];
     }
 
-    public function schedule(): BelongsTo
+    public function student(): BelongsTo
     {
-        return $this->belongsTo(Schedule::class);
+        return $this->belongsTo(Student::class);
     }
 
-    public function attendanceSession(): BelongsTo
+    public function classroom(): BelongsTo
     {
-        return $this->belongsTo(AttendanceSession::class);
+        return $this->belongsTo(Classroom::class);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'hadir'       => 'Hadir',
+            'terlambat'   => 'Terlambat',
+            'izin'        => 'Izin',
+            'sakit'       => 'Sakit',
+            'alpha'       => 'Alpha',
+            'berhalangan' => 'Berhalangan',
+            default       => '-',
+        };
+    }
+
+    public function getStatusCodeAttribute(): string
+    {
+        return match ($this->status) {
+            'hadir'       => 'H',
+            'terlambat'   => 'T',
+            'izin'        => 'I',
+            'sakit'       => 'S',
+            'alpha'       => 'A',
+            'berhalangan' => 'B',
+            default       => '-',
+        };
     }
 }

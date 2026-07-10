@@ -16,7 +16,8 @@
         "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
-        "maatwebsite/excel": "^1.1",
+        "maatwebsite/excel": "4.x-dev",
+        "milon/barcode": "^13.1",
         "simplesoftwareio/simple-qrcode": "^4.2"
     },
     "require-dev": {

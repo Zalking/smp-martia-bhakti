@@ -10,18 +10,18 @@ return new class extends Migration
     {
         Schema::create('teachers', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->uuid('user_id');
-            $table->string('nip', 20)->unique()->nullable()->comment('Nomor Induk Pegawai');
-            $table->enum('gender', ['male', 'female']);
-            $table->date('birth_date')->nullable();
+            $table->uuid('user_id')->unique();
+            $table->string('nip')->unique()->nullable();
+            $table->enum('gender', ['L', 'P']);
+            $table->string('phone')->nullable();
             $table->text('address')->nullable();
-            $table->string('phone', 20)->nullable();
-            $table->string('specialization')->nullable();
-            $table->string('photo')->nullable();
-            $table->softDeletes();
+            $table->string('signature_path')->nullable();
             $table->timestamps();
 
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+            $table->foreign('user_id')
+                  ->references('id')
+                  ->on('users')
+                  ->cascadeOnDelete();
         });
     }
 

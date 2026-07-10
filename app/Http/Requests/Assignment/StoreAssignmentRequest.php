@@ -8,19 +8,22 @@ class StoreAssignmentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() && $this->user()->isTeacher();
+        return $this->user()?->role === 'teacher';
     }
 
     public function rules(): array
     {
         return [
-            'classroom_subject_id' => ['required', 'uuid', 'exists:classroom_subjects,id'],
-            'title'                => ['required', 'string', 'max:255'],
-            'description'          => ['nullable', 'string'],
-            'file'                 => ['nullable', 'file', 'max:10240'],  // 10MB
-            'due_date'             => ['required', 'date', 'after:now'],
-            'max_score'            => ['nullable', 'integer', 'min:1', 'max:100'],
-            'is_published'         => ['boolean'],
+            'classroom_id'  => ['required', 'uuid', 'exists:classrooms,id'],
+            'title'         => ['required', 'string', 'max:255'],
+            'instructions'  => ['required', 'string'],
+            'due_date'      => ['required', 'date', 'after:now'],
+            'attachment'    => [
+                'nullable',
+                'file',
+                'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip',
+                'max:10240',
+            ],
         ];
     }
 }

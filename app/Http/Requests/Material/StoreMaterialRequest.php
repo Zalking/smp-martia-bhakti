@@ -8,17 +8,21 @@ class StoreMaterialRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() && $this->user()->isTeacher();
+        return $this->user()?->role === 'teacher';
     }
 
     public function rules(): array
     {
         return [
-            'classroom_subject_id' => ['required', 'uuid', 'exists:classroom_subjects,id'],
-            'title'                => ['required', 'string', 'max:255'],
-            'description'          => ['nullable', 'string'],
-            'file'                 => ['nullable', 'file', 'max:20480', 'mimes:pdf,doc,docx,ppt,pptx,mp4,zip'],
-            'published_at'         => ['nullable', 'date'],
+            'classroom_id' => ['required', 'uuid', 'exists:classrooms,id'],
+            'title'        => ['required', 'string', 'max:255'],
+            'description'  => ['nullable', 'string', 'max:2000'],
+            'file'         => [
+                'required',
+                'file',
+                'mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip',
+                'max:10240',
+            ],
         ];
     }
 }

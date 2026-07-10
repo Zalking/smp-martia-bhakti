@@ -3,40 +3,51 @@
 namespace App\Services;
 
 use App\Models\Classroom;
-use App\Models\ClassroomSubject;
+use App\Models\Student;
+use App\Repositories\Interfaces\ClassroomRepositoryInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ClassroomService
 {
-    public function assignSubject(string $classroomId, string $subjectId, string $teacherId): ClassroomSubject
+    public function __construct(
+        private readonly ClassroomRepositoryInterface $classroomRepo,
+    ) {}
+
+    public function create(array $data): Classroom
     {
-        $exists = ClassroomSubject::where('classroom_id', $classroomId)
-            ->where('subject_id', $subjectId)
-            ->exists();
-
-        if ($exists) {
-            throw new \RuntimeException('Mata pelajaran sudah ditugaskan di kelas ini.', 409);
-        }
-
-        return ClassroomSubject::create([
-            'classroom_id' => $classroomId,
-            'subject_id'   => $subjectId,
-            'teacher_id'   => $teacherId,
-        ]);
+        return $this->classroomRepo->create($data);
     }
 
-    public function getStudentList(string $classroomId)
+    public function update(string $id, array $data): Classroom
     {
-        return Classroom::with(['students.user'])
-            ->findOrFail($classroomId)
-            ->students;
+        return $this->classroomRepo->update($id, $data);
     }
 
-    public function updateTeacher(string $classroomSubjectId, string $newTeacherId): ClassroomSubject
+    public function delete(string $id): bool
     {
-        $cs = ClassroomSubject::findOrFail($classroomSubjectId);
-        $cs->update(['teacher_id' => $newTeacherId]);
+        return DB::transaction(function () use ($id) {
+            $classroom = Classroom::withCount(['students'])->findOrFail($id);
 
-        return $cs;
+            if ($classroom->students_count > 0) {
+                throw ValidationException::withMessages([
+                    'classroom' => ['Tidak dapat menghapus kelas yang masih memiliki siswa.'],
+                ]);
+            }
+
+            return $this->classroomRepo->delete($id);
+        });
+    }
+
+    public function getStats(string $classroomId): array
+    {
+        $classroom = Classroom::withCount('students')->findOrFail($classroomId);
+        $students  = Student::where('classroom_id', $classroomId)->get();
+
+        return [
+            'total_students'  => $students->count(),
+            'male_students'   => $students->where('gender', 'L')->count(),
+            'female_students' => $students->where('gender', 'P')->count(),
+        ];
     }
 }

@@ -3,62 +3,54 @@
 namespace Database\Seeders;
 
 use App\Models\Attendance;
-use App\Models\AttendanceSession;
-use App\Models\Schedule;
 use App\Models\Student;
-use App\Models\Teacher;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 
 class AttendanceSeeder extends Seeder
 {
+    private array $statusPool = [
+        'hadir', 'hadir', 'hadir', 'hadir', 'hadir',
+        'hadir', 'hadir', 'hadir', 'terlambat', 'terlambat',
+        'izin', 'sakit', 'alpha',
+    ];
+
     public function run(): void
     {
-        $schedules = Schedule::with('classroomSubject.classroom.students.user')->get();
-        $teacher   = Teacher::first();
+        $students = Student::with('classroom')->get();
+        $today    = Carbon::today();
 
-        if (! $teacher || $schedules->isEmpty()) {
-            return;
-        }
+        for ($i = 29; $i >= 1; $i--) {
+            $date = $today->copy()->subDays($i);
 
-        foreach ($schedules->take(3) as $schedule) {
-            $session = AttendanceSession::create([
-                'schedule_id' => $schedule->id,
-                'teacher_id'  => $teacher->id,
-                'started_at'  => now()->subDays(1),
-                'expired_at'  => now()->subDays(1)->addHours(2),
-                'is_active'   => false, // sudah selesai
-            ]);
-
-            // Ambil siswa dari kelas yang punya jadwal ini
-            $students = Student::whereHas('classroom', function ($q) use ($schedule) {
-                $q->whereHas('classroomSubjects', function ($q2) use ($schedule) {
-                    $q2->where('id', $schedule->classroom_subject_id);
-                });
-            })->with('user')->get();
-
-            if ($students->isEmpty()) {
-                // Fallback: ambil semua siswa
-                $students = Student::with('user')->get();
+            if ($date->isSunday()) {
+                continue;
             }
 
             foreach ($students as $student) {
-                // Cek apakah sudah ada attendance untuk session ini
-                $exists = Attendance::where('user_id', $student->user_id)
-                    ->where('attendance_session_id', $session->id)
-                    ->exists();
+                if (rand(1, 10) === 1) {
+                    continue;
+                }
 
-                if ($exists) continue;
+                $status   = $this->statusPool[array_rand($this->statusPool)];
+                $scanTime = null;
 
-                Attendance::create([
-                    'user_id'               => $student->user_id,
-                    'schedule_id'           => $schedule->id,
-                    'attendance_session_id' => $session->id,
-                    'status'                => fake()->randomElement(['present', 'present', 'present', 'late']),
-                    'attended_at'           => $session->started_at->addMinutes(rand(1, 30)),
+                if (in_array($status, ['hadir', 'terlambat'])) {
+                    $scanTime = $status === 'hadir'
+                        ? $date->copy()->setTime(rand(5, 6), rand(30, 59))->format('H:i:s')
+                        : $date->copy()->setTime(6, rand(31, 59))->format('H:i:s');
+                }
+
+                Attendance::updateOrCreate([
+                    'student_id'      => $student->id,
+                    'attendance_date' => $date->toDateString(),
+                ], [
+                    'classroom_id'    => $student->classroom_id,
+                    'scan_time'       => $scanTime,
+                    'status'          => $status,
+                    'description'     => null,
                 ]);
             }
         }
-
-        $this->command->info('AttendanceSeeder selesai.');
     }
 }

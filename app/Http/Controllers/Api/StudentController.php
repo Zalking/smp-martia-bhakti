@@ -2,89 +2,182 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Student\StoreStudentRequest;
+use App\Http\Resources\StudentResource;
+use App\Models\Classroom; // <-- Wajib ditambahkan untuk memanggil nama kelas
 use App\Models\Student;
+use App\Models\User;
+use App\Repositories\Interfaces\StudentRepositoryInterface;
+use App\Services\BarcodeService;
+use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class StudentController extends Controller
 {
+    use ApiResponse;
+
+    public function __construct(
+        private readonly StudentRepositoryInterface $studentRepo,
+        private readonly BarcodeService            $barcodeService,
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
-        $students = Student::with('todayAttendance')
-            ->when($request->class_name, fn ($q) => $q->where('class_name', $request->class_name))
-            ->when($request->search, fn ($q) => $q->where(function ($q) use ($request) {
-                $q->where('name', 'like', "%{$request->search}%")
-                  ->orWhere('nis', 'like', "%{$request->search}%");
-            }))
-            ->orderBy('class_name')->orderBy('name')
-            ->paginate(30);
-        return response()->json(['success' => true, 'data' => $students]);
-    }
+        $paginator = $this->studentRepo->all(
+            $request->only(['classroom_id', 'gender', 'search', 'per_page'])
+        );
 
-    public function store(Request $request): JsonResponse
-    {
-        $v = $request->validate([
-            'name'         => ['required', 'string', 'max:100'],
-            'nis'          => ['required', 'string', 'max:20', 'unique:students,nis'],
-            'class_name'   => ['required', 'string', 'max:20'],
-            'gender'       => ['required', 'in:male,female'],
-            'email'        => ['nullable', 'email', 'unique:students,email'],
-            'birth_date'   => ['nullable', 'date'],
-            'parent_name'  => ['nullable', 'string'],
-            'parent_phone' => ['nullable', 'string'],
-            'address'      => ['nullable', 'string'],
-        ]);
-        $student = Student::create(array_merge($v, ['password' => Hash::make($v['nis'])]));
-        return response()->json(['success' => true, 'message' => 'Siswa berhasil ditambahkan.', 'data' => $student], 201);
+        return $this->paginatedResponse(
+            $paginator,
+            StudentResource::collection($paginator)
+        );
     }
 
     public function show(string $id): JsonResponse
     {
-        $student = Student::with(['todayAttendance', 'dailyAttendances' => fn ($q) => $q->latest('attendance_date')->limit(30)])->findOrFail($id);
-        return response()->json(['success' => true, 'data' => $student]);
+        $student = $this->studentRepo->findById($id);
+
+        if (! $student) {
+            return $this->notFoundResponse('Siswa tidak ditemukan.');
+        }
+
+        return $this->successResponse(new StudentResource($student));
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function store(StoreStudentRequest $request): JsonResponse
     {
-        $student = Student::findOrFail($id);
-        $v = $request->validate([
-            'name'         => ['sometimes', 'string', 'max:100'],
-            'class_name'   => ['sometimes', 'string', 'max:20'],
-            'gender'       => ['sometimes', 'in:male,female'],
-            'email'        => ['nullable', 'email', "unique:students,email,{$id}"],
-            'birth_date'   => ['nullable', 'date'],
-            'parent_name'  => ['nullable', 'string'],
-            'parent_phone' => ['nullable', 'string'],
-            'is_active'    => ['boolean'],
-        ]);
-        $student->update($v);
-        return response()->json(['success' => true, 'message' => 'Data siswa diperbarui.', 'data' => $student->fresh()]);
+        return DB::transaction(function () use ($request) {
+            $user = User::create([
+                'name'      => $request->name,
+                'email'     => $request->email,
+                'password'  => Hash::make($request->password),
+                'role'      => 'student',
+                'is_active' => $request->boolean('is_active', true),
+            ]);
+
+            $student = Student::create([
+                'user_id'        => $user->id,
+                'classroom_id'   => $request->classroom_id,
+                'nis'            => $request->nis,
+                'student_number' => $request->student_number,
+                'gender'         => $request->gender,
+                'barcode'        => 'temp', 
+            ]);
+
+            $classroom = Classroom::find($request->classroom_id);
+
+            $barcode = $this->barcodeService->generate(
+                $request->nis,
+                $request->student_number,
+                $classroom->name
+            );
+
+            $student->update(['barcode' => $barcode]);
+
+            return $this->createdResponse(
+                new StudentResource($student->load(['user', 'classroom'])),
+                'Siswa berhasil ditambahkan.'
+            );
+        });
+    }
+
+    public function update(StoreStudentRequest $request, string $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $student = Student::with('user')->findOrFail($id);
+
+            $userUpdate = array_filter([
+                'name'      => $request->name,
+                'email'     => $request->email,
+                'is_active' => $request->has('is_active')
+                    ? $request->boolean('is_active')
+                    : null,
+            ], fn ($v) => ! is_null($v));
+
+            if ($request->filled('password')) {
+                $userUpdate['password'] = Hash::make($request->password);
+            }
+
+            $student->user->update($userUpdate);
+
+            $studentUpdate = $request->only([
+                'classroom_id',
+                'nis',
+                'student_number',
+                'gender',
+            ]);
+
+            if (
+                isset($studentUpdate['nis']) ||
+                isset($studentUpdate['student_number']) ||
+                isset($studentUpdate['classroom_id'])
+            ) {
+                $nis           = $studentUpdate['nis'] ?? $student->nis;
+                $studentNumber = $studentUpdate['student_number'] ?? $student->student_number;
+                $classroomId   = $studentUpdate['classroom_id'] ?? $student->classroom_id;
+                
+                $classroom     = Classroom::find($classroomId);
+                $studentUpdate['barcode'] = $this->barcodeService->generate(
+                    $nis,
+                    $studentNumber,
+                    $classroom->name
+                );
+            }
+
+            $updated = $this->studentRepo->update($id, $studentUpdate);
+
+            return $this->successResponse(
+                new StudentResource($updated),
+                'Data siswa berhasil diperbarui.'
+            );
+        });
     }
 
     public function destroy(string $id): JsonResponse
     {
-        Student::findOrFail($id)->delete();
-        return response()->json(['success' => true, 'message' => 'Siswa dihapus.']);
+        $this->studentRepo->delete($id);
+
+        return $this->successResponse(message: 'Siswa berhasil dihapus.');
     }
 
-    public function getQrData(string $id): JsonResponse
+    public function getBarcode(string $id): JsonResponse
     {
-        $student = Student::findOrFail($id);
-        return response()->json(['success' => true, 'data' => [
-            'qr_payload'   => $student->qr_code,
-            'student_name' => $student->name,
-            'nis'          => $student->nis,
-            'class_name'   => $student->class_name,
-            'photo_url'    => $student->photo_url,
-        ]]);
+        $student = $this->studentRepo->findById($id);
+
+        if (! $student) {
+            return $this->notFoundResponse('Siswa tidak ditemukan.');
+        }
+
+        return $this->successResponse([
+            'id'             => $student->id,
+            'name'           => $student->user->name,
+            'nis'            => $student->nis,
+            'student_number' => $student->student_number,
+            'classroom'      => $student->classroom?->name,
+            'barcode'        => $student->barcode,
+        ]);
     }
 
-    public function regenerateQr(string $id): JsonResponse
+    public function validateBarcode(Request $request): JsonResponse
     {
-        $student = Student::findOrFail($id);
-        $student->update(['qr_code' => Student::generateQrPayload($student->nis)]);
-        return response()->json(['success' => true, 'message' => 'QR Code baru berhasil dibuat.', 'data' => ['qr_payload' => $student->qr_code]]);
+        $request->validate(['barcode' => ['required', 'string']]);
+        
+        // Membersihkan bintang dari hasil scan (jika scan dilakukan di endpoint ini)
+        $cleanBarcode = trim($request->barcode, '*');
+        
+        $student = $this->barcodeService->resolveStudent($cleanBarcode);
+
+        if (! $student) {
+            return $this->errorResponse('Barcode tidak valid atau siswa tidak aktif.', 404);
+        }
+
+        return $this->successResponse(
+            new StudentResource($student),
+            'Barcode valid.'
+        );
     }
 }

@@ -2,56 +2,63 @@
 
 namespace App\Exceptions;
 
+use App\Helpers\ResponseHelper;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 class Handler extends ExceptionHandler
 {
-    protected $dontFlash = ['current_password', 'password', 'password_confirmation'];
+    protected $dontFlash = [
+        'current_password',
+        'password',
+        'password_confirmation',
+    ];
 
     public function register(): void
     {
-        $this->renderable(function (Throwable $e, $request) {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return $this->handleApiException($e, $request);
-            }
+        $this->reportable(function (Throwable $e) {
+            //
         });
     }
 
-    private function handleApiException(Throwable $e, $request): JsonResponse
+    public function render($request, Throwable $e): JsonResponse|\Illuminate\Http\Response|\Symfony\Component\HttpFoundation\Response
+    {
+        if ($request->expectsJson() || $request->is('api/*')) {
+            return $this->handleApiException($request, $e);
+        }
+
+        return parent::render($request, $e);
+    }
+
+    private function handleApiException($request, Throwable $e): JsonResponse
     {
         if ($e instanceof ValidationException) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data tidak valid.',
-                'errors'  => $e->errors(),
-            ], 422);
+            return ResponseHelper::validationError($e->errors(), 'The given data was invalid.');
         }
 
         if ($e instanceof ModelNotFoundException || $e instanceof NotFoundHttpException) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data tidak ditemukan.',
-            ], 404);
+            return ResponseHelper::notFound('The requested resource was not found.');
         }
 
         if ($e instanceof AuthenticationException) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Silakan login terlebih dahulu.',
-            ], 401);
+            return ResponseHelper::unauthorized('Unauthenticated. Please log in.');
         }
 
-        $code = method_exists($e, 'getCode') && $e->getCode() >= 400 ? $e->getCode() : 500;
+        if ($e instanceof AccessDeniedHttpException) {
+            return ResponseHelper::forbidden('You do not have permission to access this resource.');
+        }
 
-        return response()->json([
-            'success' => false,
-            'message' => $code === 500 ? 'Terjadi kesalahan server.' : $e->getMessage(),
-        ], $code);
+        $statusCode = method_exists($e, 'getStatusCode') ? $e->getStatusCode() : 500;
+
+        return ResponseHelper::error(
+            config('app.debug') ? $e->getMessage() : 'An internal server error occurred.',
+            $statusCode
+        );
     }
 }

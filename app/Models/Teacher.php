@@ -3,42 +3,52 @@
 namespace App\Models;
 
 use App\Traits\UUID;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Teacher extends Model
 {
-    use UUID;
+    use HasFactory, UUID;
 
     protected $fillable = [
         'user_id',
         'nip',
         'gender',
-        'birth_date',
-        'birth_place',
-        'address',
         'phone',
-        'photo',
-        'specialization',
+        'address',
+        'signature_path',
     ];
 
-    protected $casts = [
-        'birth_date' => 'date',
-    ];
+    // ── Relationships ─────────────────────────────────────────────────────────
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function classroomSubjects(): HasMany
+    public function classrooms(): HasMany
     {
-        return $this->hasMany(ClassroomSubject::class);
+        return $this->hasMany(Classroom::class, 'homeroom_teacher_id');
     }
 
-    public function schedules(): HasMany
+    public function signatures(): HasMany
     {
-        return $this->hasMany(Schedule::class, 'teacher_id', 'user_id');
+        return $this->hasMany(TeacherSignature::class);
+    }
+
+    // ── Computed ──────────────────────────────────────────────────────────────
+
+    public function getNameAttribute(): string
+    {
+        return $this->user->name ?? '';
+    }
+
+    public function getSignatureUrlAttribute(): ?string
+    {
+        return $this->signature_path
+            ? asset('storage/' . $this->signature_path)
+            : null;
     }
 }

@@ -11,9 +11,15 @@ class DatabaseSeeder extends Seeder
         $this->call([
             UserSeeder::class,
             ClassroomSeeder::class,
-            SubjectSeeder::class,
+            StudentSeeder::class,
             ScheduleSeeder::class,
+            ElearningSeeder::class,
+            FemaleAttendanceSeeder::class,
             AttendanceSeeder::class,
+            AprilAttendanceDummySeeder::class,
+            ReportAttendanceSubmissionDummySeeder::class,
+            TeacherSignatureSeeder::class,
         ]);
     }
 }
+

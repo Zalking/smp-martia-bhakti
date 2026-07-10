@@ -11,11 +11,18 @@ class Cors
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
+        $origin = (string) $request->headers->get('Origin', '');
+        $allowedOrigins = array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', '')));
+        $isAllowed = $origin !== '' && in_array($origin, $allowedOrigins, true);
 
-        $response->headers->set('Access-Control-Allow-Origin', config('cors.allowed_origins_string', '*'));
+        if ($isAllowed) {
+            $response->headers->set('Access-Control-Allow-Origin', $origin);
+            $response->headers->set('Access-Control-Allow-Credentials', 'true');
+            $response->headers->set('Vary', 'Origin');
+        }
+
         $response->headers->set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept');
-        $response->headers->set('Access-Control-Allow-Credentials', 'true');
 
         return $response;
     }

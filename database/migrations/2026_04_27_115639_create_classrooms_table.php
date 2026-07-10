@@ -10,14 +10,12 @@ return new class extends Migration
     {
         Schema::create('classrooms', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->string('name');                          
-            $table->tinyInteger('grade');                    
-            $table->string('academic_year', 9);           
-            $table->smallInteger('capacity')->default(32);
-            $table->text('description')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->softDeletes();
+            $table->string('name');
+            $table->string('academic_year');
+            $table->uuid('homeroom_teacher_id')->nullable();
             $table->timestamps();
+
+            $table->index('homeroom_teacher_id');
         });
     }
 

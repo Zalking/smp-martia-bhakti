@@ -8,24 +8,21 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    public function handle(Request $request, Closure $next, string ...$roles): Response
-    {
-        if (!$request->user()) {
+    public function handle(
+        Request $request,
+        Closure $next,
+        string ...$roles
+    ): Response {
+
+        $user = $request->user();
+
+        if (! $user || ! in_array($user->role, $roles)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Unauthenticated.',
-            ], 401);
+                'message' => 'Akses ditolak',
+            ], 403);
         }
 
-        foreach ($roles as $role) {
-            if ($request->user()->hasRole($role)) {
-                return $next($request);
-            }
-        }
-
-        return response()->json([
-            'success' => false,
-            'message' => 'Akses ditolak. Anda tidak memiliki izin.',
-        ], 403);
+        return $next($request);
     }
 }

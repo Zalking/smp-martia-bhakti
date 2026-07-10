@@ -2,29 +2,46 @@
 
 namespace App\Providers;
 
-use App\Repositories\Eloquent\EloquentAssignmentRepository;
 use App\Repositories\Eloquent\EloquentAttendanceRepository;
-use App\Repositories\Eloquent\EloquentClassroomSubjectRepository;
-use App\Repositories\Eloquent\EloquentDiscussionRepository;
-use App\Repositories\Eloquent\EloquentMaterialRepository;
-use App\Repositories\Interfaces\AssignmentRepositoryInterface;
+use App\Repositories\Eloquent\EloquentClassroomRepository;
+use App\Repositories\Eloquent\EloquentFemaleAttendanceRepository;
+use App\Repositories\Eloquent\EloquentStudentRepository;
+use App\Repositories\Eloquent\EloquentTeacherRepository;
+use App\Repositories\Eloquent\EloquentTeacherSignatureRepository;
 use App\Repositories\Interfaces\AttendanceRepositoryInterface;
-use App\Repositories\Interfaces\ClassroomSubjectRepositoryInterface;
-use App\Repositories\Interfaces\DiscussionRepositoryInterface;
-use App\Repositories\Interfaces\MaterialRepositoryInterface;
+use App\Repositories\Interfaces\ClassroomRepositoryInterface;
+use App\Repositories\Interfaces\FemaleAttendanceRepositoryInterface;
+use App\Repositories\Interfaces\StudentRepositoryInterface;
+use App\Repositories\Interfaces\TeacherRepositoryInterface;
+use App\Repositories\Interfaces\TeacherSignatureRepositoryInterface;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Bind Repository Interfaces → Eloquent Implementations
+        // Repository bindings
         $this->app->bind(AttendanceRepositoryInterface::class,      EloquentAttendanceRepository::class);
-        $this->app->bind(AssignmentRepositoryInterface::class,      EloquentAssignmentRepository::class);
-        $this->app->bind(ClassroomSubjectRepositoryInterface::class, EloquentClassroomSubjectRepository::class);
-        $this->app->bind(DiscussionRepositoryInterface::class,      EloquentDiscussionRepository::class);
-        $this->app->bind(MaterialRepositoryInterface::class,        EloquentMaterialRepository::class);
+        $this->app->bind(StudentRepositoryInterface::class,         EloquentStudentRepository::class);
+        $this->app->bind(TeacherRepositoryInterface::class,         EloquentTeacherRepository::class);
+        $this->app->bind(ClassroomRepositoryInterface::class,       EloquentClassroomRepository::class);
+        $this->app->bind(FemaleAttendanceRepositoryInterface::class, EloquentFemaleAttendanceRepository::class);
+        $this->app->bind(TeacherSignatureRepositoryInterface::class, EloquentTeacherSignatureRepository::class);
     }
 
-    public function boot(): void {}
+    public function boot(): void
+    {
+        \Carbon\Carbon::setLocale('id');
+
+        RateLimiter::for('login', function (Request $request) {
+            $email = (string) $request->input('email');
+
+            return [
+                Limit::perMinute(5)->by($email . '|' . $request->ip()),
+            ];
+        });
+    }
 }
